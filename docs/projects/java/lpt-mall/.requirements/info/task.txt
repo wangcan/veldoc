@@ -1,0 +1,15 @@
+需求
+- 分析介绍一下 微信物流推送 相关功能的实现方式，推送流程，以及推送失败的原因都有哪些
+结果保存在 .requirements/info/order-pushwechat-intro.md
+
+忽略以下所有需求描述
+测试环境下，
+- 分析介绍 pay_order 各个字段；
+- 分析介绍 pay_order 支付订单相关的业务模块
+- 分析介绍 trade_order 各个字段；
+- 分析介绍 trade_order 支付订单相关的业务模块
+- 分析 pay_order 和 trade_order 两个表之间的业务逻辑关系
+结果保存在 .requirements/info/order-intro.md
+
+- 什么情况下会基于pay_order生成一条 trade_order 记录；什么情况下，只有pay_order记录，不生成对应的trade_order；
+结果保存在 .requirements/info/order-ext-intro.md

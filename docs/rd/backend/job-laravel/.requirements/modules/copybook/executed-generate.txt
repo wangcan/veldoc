@@ -1,0 +1,11 @@
+需求：
+1. name_copybook_pdf_pages 新增一个字段：生成pdf文件次数，记录每调用一次 nodejs脚步，次数加1；
+2. copybook:generate-final-pdfs 获取生成pdf记录的条件： status NOT IN ('completed') OR (force_regenerate = 1)；
+3. 将完整的命令（含参数）记录到日志中；
+
+执行说明（2026-10-20 第五批）：
+- 需求2按 copybook:generate-page-pdfs（name_copybook_pdf_pages）实现：force_regenerate 是 pdf_pages 的字段
+  （name_copybooks 上对应的是 need_regenerate，且已于第四批启用），获取条件与需求1、3的 node 脚本调用同属单页生成命令；
+- 获取条件放宽后，未生成（空串）与异常（other_abnormal/pdf_abnormal）单页每轮重试；
+  force_regenerate=1 的已完成单页强制重新生成，处理后标记重置 0；
+- 整本命令 copybook:generate-final-pdfs 的获取条件未改动（仍为 processing 或 completed+need_regenerate=1）。

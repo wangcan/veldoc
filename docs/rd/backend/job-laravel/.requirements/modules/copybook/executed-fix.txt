@@ -1,0 +1,198 @@
+
+需求：
+生成单页pdf的node命令：
+node /node/index.js
+命令行正常执行；
+laravel 调用系统执行命令也能正常执行；
+laravel  队列执行 node /node/index.js  报错：
+node脚本执行失败（exit 1：node:internal/modules/cjs/loader:1433
+  throw err;
+  ^
+
+Error: Cannot find module '/node/index.js'
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    at Function._load (node:internal/modules/cjs/loader:1216:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Function.executeUserEntryPoin
+
+需求：
+修复生产环境队列执行 node 命令报错 bug：生产环境 worker 以无权限用户运行，node 对无法读取的入口脚本同样报「Cannot find module」（与脚本缺失同文案，被误判为路径配置错误）；且任务内日志通道异常（storage/logs 无写入权限）会让任务在首条耗时日志处失败、is_node_running 无法复位永久卡死。处理：任务日志全部经 safeLog 降级保护（日志通道异常时降级写标准错误即 queue.log，不中断任务、不阻断状态复位）；failed 与兜底异常路径先复位 is_node_running 再写日志；执行 node 前按 worker 进程视角校验脚本可读性，直接给出可操作的原因（区分文件不存在/无读取权限）；生成命令对脚本不可读直接 FAILURE 不入队；Supervisor 配置补充 worker 用户权限要求说明（可读脚本目录、可写 pdf 根目录与 storage/logs）。
+
+需求：
+1. 队列由Supervisor管理维护，提供一个跟当前项目相关的 Supervisor配置文件，写入到 .requirements/modules/copybook/copybook.ini
+2. 通过numprocs配置多个进程，使得队列并行执行，提供一个合理的numprocs 数值；
+3. 提供一个常用的操作Supervisor的命令方便管理维护当前的队列；
+
+需求：
+1. name_copybook_pdf_pages 新增一个字段：is_node_running 标记生成pdf的node脚本是否在执行中的状态；
+2. 调用 node脚本功能调整；
+   - 以异步队列的方式，执行生成pdf的node脚步；
+   - 添加或更新name_copybook_pdf_pages记录后，如果当前记录的status!='completed'，触发生成pdf单页，同时将is_node_running 置为1；将任务加入异步脚步执行队列；
+   - node脚步执行完成后，将is_node_running 标记为0；generate_count加1；同时读取记录的 pdf_relative_path 目录下的文件，如果没有文件或目录下有fail.pdf文件，意味着生成失败，status置为pdf_abnormal；
+3. copybook:generate-page-pdfs 命令调整：
+   - 获取status!='completed' && is_node_running=0 的记录；按generate_count 升序排序，针对符合条件的记录，触发记录的生成pdf的node脚步任务，将任务添加到异步队列执行；
+需求：
+api/v1/name-copybooks/{name_copybook}/regenerate 接口调整status为processing 之前，先验证一下相关的字库是否存在，不存在，报字库异常，字库存在，置为 processing
+
+需求：
+字库相关功能调整：
+1. 删除接口 api/v1/characters/{character}；
+2. characters新增字段：单字的标准字库使用次数，name_copybook_pdf_pages有对应的标准字库的单字，则使用次数加1；
+3. characters新增字段：新增单字的手写字库使用次数，name_copybook_pdf_pages有对应的手写字库的单字，则使用次数加1；
+4. characters新增字段：最后登记时间，最后一次登记单字使用次数时的时间；
+5. 新增一个接口 获取缺失的字库列表，缺失的条件：标准字库使用次数大于0 但has_standard_font=0，或者手写字库使用次数大于0但has_handwritten_font=0的记录；返回值：id、character、最后登记时间、备注信息，如：缺手写体、缺标准体；列表分页显示，可以导出excel；
+6. 新增一个接口 接口接收一个入参，把入参拆分成单个的汉字，最多接收20个汉字，多余20个汉字，报参数错误；结果返回值格式：
+   如输入参数：测试单字
+
+       // 姓名字数+字帖页数
+       '测' => [
+           'have_word' => 'characters有记录 返回1 否则返回0 ',
+           'info' => [ // characters有记录，返回info相关值，否则info返回空数组
+               'has_standard_font' => $info['has_standard_font'],
+               'has_handwritten_font' => $info['has_handwritten_font'],
+           ],
+           'pdf' => [ // 从name_copybook_pdf_pages 按version_code、font 分组  获取单字pdf文件，并支持点击下载；
+               'ncv_1' => [
+                   'standard' => [
+                       '文件名' => '下载链接',
+                   ],
+                   'handwritten' => [
+                       '文件名' => '下载链接',
+                   ],
+               ],
+
+
+           ],
+        ],
+        '试' => [
+            'have_word' => 0,
+            'info' => [],
+            'pdf' => [],
+        ],
+
+
+需求：
+1. 全本字帖pdf文件相对路径调整为：{version_code}/{font}/姓名/{character}/attr_{has_stroke_order}_{polyphonic_code}_final/bookcopy.pdf
+2. 新增一个下载最终字帖pdf文件的接口，需登录之后才能下载；
+
+需求：
+name_copybook_pdf_pages获取单页pdf文件数组：
+1. 获取 PDF文件根目录/{pdf_relative_path} 目录下所有文件；按 1.pdf 2.pdf .. 依次获取所有pdf文件的 完整路径，组成一个数组返回；
+1. php artisan copybook:generate-final-pdfs 基于name_copybook_pdf_relations记录生成pdf时获取单页pdf的规则：
+   - 按顺序获取name_copybook_pdf_relations记录；
+   - page_code 为[first second third fourth] 时获取name_copybook_pdf_relations记录关联的 name_copybook_pdf_pages 关联的pdf单页文件数组；将所有pdf单页合并，然后将合并后的pdf内容，按约定的重复次数重复；
+   - page_code not in [first second third fourth]时，多条name_copybook_pdf_relations记录对应一条name_copybook_pdf_pages；多条记录，依次按数组下标从name_copybook_pdf_pages 关联的pdf单页文件数组获取pdf单页文件
+   - 每条name_copybook_pdf_relations记录 获取到单页pdf 文件后，再按姓名字帖的姓名单字字数配置，对单页文件按次序、按约定重复次数组装成最终的pdf文件；
+
+需求：
+1. 执行命令 php artisan copybook:generate-final-pdfs，任何导致流程终端的异常，都写入到日志文件 ；
+2. 生成单页pdf 命令参数还有 转义字符"\"；
+
+需求：
+1. 删除name_copybook_pdf_pages name 字段；
+2. 生成单页pdf命令 参数增加一个 {...,"pdf_path":"pdf文件根目录/{pdf_relative_path}"}；
+3. node index.js 后面的参数类型上是一个 单引号引起来的字符串，不要有转义字符；示例： .. index.js  '{"format":"ncv_1",...}'
+
+需求：
+1. 分析Copybook模块，整理一份完整的功能介绍和使用手册文档，文档保存在：.requirements/modules/copybook/readme.md
+2. 分析Copybook模块，基于模块功能，反向整理出一份产品需求文档，文档保存在：.requirements/modules/copybook/prod.md
+
+需求：
+
+copybook:sync-fonts 命令执行后，对name_copybooks 中status=font_abnormal 的记录，重新做无字库异常验证；并根据验证结果，更新status和exception_message字段值；对没有无字库异常的记录，生成对应的name_copybook_pdf_relations和name_copybook_pdf_pages 记录；
+
+需求：
+opybook:generate-page-pdfs调用nodejs脚本生成单页pdf功能调整：
+1. name_copybook_pdf_pages 新增一个姓名字段，保存记录关联的name_copybooks信息的name字段值；新增一个pdf相对路径字段，保存单页pdf的相对路径，相当路径生成规则：
+   - is_single_character=1时：{version_code}/{font}/单字/{character}/attr_{has_stroke_order}_{polyphonic_code}/
+   - is_single_character=0时：{version_code}/{font}/姓名/{character}/attr_{has_stroke_order}_{polyphonic_code}/
+   - PDF文件根目录/单页pdf相当路径  目录不存在时，系统创建相对路径；
+2. name_copybook_pdf_pages记录生成规则调整，
+     - is_single_character为1时，生成规则不变；is_single_character为0时，name_copybook_pdf_pages的character字段保存 关联的name_copybooks信息的name字段值，记录基于 version_code + font + has_stroke_order + character + polyphonic_code   唯一生成一条 单页记录；记录不存在，新增一条记录；将记录的id关联到name_copy_pdf_relations记录；
+3. nodejs脚本路径为：脚本根目录/index.js；
+4. 脚本命令参数：
+   - is_single_character=1时：'{"format":"{version_code}","character":"{character}","has_stroke_order":{has_stroke_order},"fontstyle":"{font}","polyphonic_code"="{polyphonic_code}"}'
+   - is_single_character=0时：'{"format":"{version_code}","name":"{character}","has_stroke_order":{has_stroke_order},"fontstyle":"{font}","polyphonic_code"="{polyphonic_code}"}'
+需求：
+1. copybook:generate-page-pdfs node脚步 由 index.js 调整为 hanzi-writer.js；
+2. 脚步参数：is_single_character=1时：新增一个 name 参数，'{...,"name":"{charactoer}"}'
+
+需求2：
+为以下接口生成接口文档，格式为符合Swagger3.0格式的json文件，文件保存在：.requirements/module/copybook/api-new.json
+  -  api/v1/characters/check
+  -  api/v1/characters/missing-fonts
+  -  api/v1/characters/missing-fonts/export
+  -  api/v1/characters/pdf-download/{pdf_page}/{file}
+  -  api/v1/name-copybooks/{name_copybook}/download
+需求：
+1. api/v1/characters/check 接口返回值调整：pdf 调整为：
+           'pdf' => [ // 从name_copybook_pdf_pages 按version_code、font 分组  获取单字pdf文件，并支持点击下载；
+               'ncv_1' => [
+                   'version_name' => '版本名称'
+                   'standard' => [
+                       'name' => '标准字体'
+                       'files' => [
+                           '文件名' => '下载链接',
+                       ],
+                   ],
+                   'handwritten' => [
+                       'name' => '手写字体'
+                       'files' => [
+                           '文件名' => '下载链接',
+                       ],
+                   ],
+               ],
+           ],
+2. 修复报错：添加或编辑角色是，description 为空时，报错；
+"message": "SQLSTATE[23000]: Integrity constraint violation: 1048 Column 'description' cannot be null (Connection: mysql_copybook, Host: 49.235.53.53, Port: 3306, Database: job_copybook, SQL: insert into `roles` (`name`, `description`, `permissions`, `updated_at`, `created_at`) values (ces, ?, [\"namecopybook\",\"index\",\"system\"], 2026-10-23 03:25:11, 2026-10-23 03:25:11))",
+    "exception": "Illuminate\\Database\\QueryException",
+    "file": "/data/wwwroot/lpt-namecopy/vendor/laravel/framework/src/Illuminate/Database/Connection.php",
+
+需求：
+1. 为命令copybook:generate-page-pdfs 设置每分钟执行一次的定时任务，每次获取的name_copybook_pdf_pages记录数通过.env配置设置；
+2. 为命令copybook:generate-final-pdfs 设置每分钟执行一次的定时任务，每次获取的name_copybook记录数通过.env配置设置；
+
+需求：
+1. copybook:generate-page-pdfs node脚步 由 hanzi-writer.js 调整为 index.js；
+1. /api/v1/characters/pdf-download/{pdf_page}/{file} 无需验证，可以直接访问；
+2. /api/v1/name-copybooks/{name_copybook}/download 无需验证，可以直接访问；
+3. /api/v1/name-copybooks/finished 接口返回值新增一个 down_url 已完成最终pdf生成的，返回 APP_URL + /api/v1/name-copybooks/{name_copybook}/download?gender=男/女
+4. /api/v1/characters/check 返回值
+            "files": {
+              "1.pdf": "/api/v1/characters/pdf-download/1/1.pdf"
+            }
+            调整为
+            "files": {
+              "1.pdf": APP_URL . "/api/v1/characters/pdf-download/1/1.pdf"
+            }
+
+需求：
+1. /api/v1/characters/pdf-download/{pdf_page}/{file} 不触发下载，而是浏览器直接打开pdf文件；
+2. /api/v1/name-copybooks/{name_copybook}/download 不触发下载，而是浏览器直接打开pdf文件；
+3. name_copybook_pdf_pages 新增 is_single_character=1的记录时，结合font值，将关联的  characters 相关记录 standard_font_used_count 或 handwritten_font_used_count 加1；
+4. /api/v1/version-layout-list ncv_1.[male|female].layouts 数组的元素，新增一个返回值 product_code:取值,结合当前是 male或female，取name_copybook_layouts记录的 的male_product_code或female_product_code
+
+需求2
+新增一个数据统计接口，统计各个版本的 姓名字帖记录数据，格式如下：
+    'ncv_1' => [
+        'name' => '版本名称',
+        'total' => 'name_copybooks中所当前版本的记录数',
+        'today_count' => 'name_copybooks中所last_record_at为今天的当前版本的记录数',
+        'yesterday_count' => 'name_copybooks中所last_record_at为昨天的当前版本的记录数',
+    ],
+    'ncv_2' => [...]
+
+需求:
+1. characters 更新字段 handwritten_font_used_count、standard_font_used_count、last_registered_at规则调整：
+2. /api/v1/admins 带role_id 搜索信息，未生效，另外 如果status 只有0或1 时，带status检索信息，否则不考虑status；
+   拆分姓名为单字时，根据当前姓名字帖的字体，更新对应的last_registered_at、handwritten_font_used_count或standard_font_used_count；
+3. /api/v1/name-copybooks/in-progress 和 /api/v1/name-copybooks/finished 接口 creator_options 由 ['account' => 'nickname'] 调整为 ['id'  => 'account']
+
+
+需求：
+1. /api/v1/version-layout-list ncv_1.[male|female].layouts 数组的元素，新增返回值 sort和remark；
+2. name_copybook 新增一个发起重新生成字帖的接口，发起请求后，如果 当前记录的status 不是 completed 和 processing ，将status 置为 processing；
+
+php artisan copybook:generate-page-pdfs、php artisan copybook:generate-final-pdfs 命令执行较慢，通过系统\Log::info日志记录各个环节的耗时情况，针对耗时较多的流程（除node脚本本身耗时之外的）功能流程进行相应的优化；

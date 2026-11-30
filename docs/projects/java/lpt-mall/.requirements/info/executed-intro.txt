@@ -1,0 +1,13 @@
+需求
+- 研发环境下 (配置文件 yudao-server/src/main/resources/application-dev.yaml)，结合 13811974106 的礼金记录，进一步阐述一下礼金发放规则。详细介绍定时任务扫描的规则流程；id=70的记录 为何2026-11-20 08:48:05 才到账？结果保存在 .requirements/info/wallet-user-win-prize-2.md
+
+需求
+1. 分析一下项目注册登录相关的功能，重点分析手机号的作用，并将相关的接口罗列出来。结果保存在 .requirements/info/auth-mobile.md
+2. 结合礼金列表接口 /admin-api/pay/wallet-user-win-prize/list ；礼金添加接口  /admin-api/pay/wallet-user-win-prize/add；分析礼金功能模块，罗列相关的接口。介绍项目礼金到账流程。结果保存在 .requirements/info/wallet-user-win-prize.md
+
+需求
+1. 按核心、通用、业务属性，分析介绍项目的各个模块。结果保存在 .requirements/info/intro-module.md
+2. 提供项目打包、热部署等相关的命令操作文档。结果保存在 .requirements/info/intro-deploy.md
+
+忽略以下所有需求描述
+-. 。结果保存在 .requirements/info/intro-.md

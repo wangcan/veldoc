@@ -1,0 +1,509 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "定制字帖模块 - 字库查询与pdf下载接口",
+        "description": "定制字帖模块（Copybook）的字库查询、缺失字库导出与 pdf 文件下载接口。\n\n**认证**：字库查询、缺失字库列表与导出接口需 JWT 登录（管理员账号经 POST /api/v1/admin/login 获取 token），请求头携带 `Authorization: Bearer {token}`；两个 pdf 文件下载接口（单字 pdf 与整本字帖 pdf）免登录可直接访问。\n\n**统一返回规则**：JSON 响应体头部统一补充 `http_code`（原始 HTTP 状态码）与 `status`（原始状态码为 2xx 时 0、其余 1）字段；HTTP 状态码 200/401/403/404/500 保持不变，其余原始状态码（201/422/409 等）统一映射为 HTTP 200，业务状态以 `http_code` 字段为准。二进制文件流响应（pdf 以 inline 返回供浏览器直接打开、xlsx 下载）不经 JSON 信封化处理。",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/",
+            "description": "相对 API 根路径（由前端按部署域名拼接）"
+        }
+    ],
+    "tags": [
+        {
+            "name": "字库管理",
+            "description": "字库信息查询与缺失字库列表导出"
+        },
+        {
+            "name": "pdf下载",
+            "description": "单字 pdf 与整本字帖 pdf 文件下载"
+        }
+    ],
+    "paths": {
+        "/api/v1/characters/check": {
+            "get": {
+                "tags": ["字库管理"],
+                "summary": "汉字拆分字库查询",
+                "description": "把入参拆分成单个的汉字（最多接收 20 个汉字，超出报参数错误；重复单字合并，保留首次出现顺序），返回每个汉字的字库记录信息与可下载的单字 pdf 文件（从 pdf 单页表按版本代码分组，每个版本节点含版本名称与 standard / handwritten 两个字体分组）。",
+                "operationId": "checkCharacters",
+                "security": [{"BearerAuth": []}],
+                "parameters": [
+                    {
+                        "name": "text",
+                        "in": "query",
+                        "required": true,
+                        "description": "待查询的汉字内容，按单字拆分后最多 20 个汉字",
+                        "schema": {"type": "string"},
+                        "example": "测试单字"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "查询成功（http_code=200）；参数错误（text 缺失或超过 20 个汉字）时同为 HTTP 200，但 http_code=422 并返回 errors 字段",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {"$ref": "#/components/schemas/CheckSuccessResponse"},
+                                        {"$ref": "#/components/schemas/ErrorResponse"}
+                                    ]
+                                },
+                                "examples": {
+                                    "查询成功": {
+                                        "summary": "按单字返回字库信息与 pdf 下载链接（APP_URL 前缀的绝对地址）",
+                                        "value": {
+                                            "http_code": 200,
+                                            "status": 0,
+                                            "success": true,
+                                            "data": {
+                                                "测": {
+                                                    "have_word": 1,
+                                                    "info": {
+                                                        "has_standard_font": true,
+                                                        "has_handwritten_font": false
+                                                    },
+                                                    "pdf": {
+                                                        "ncv_1": {
+                                                            "version_name": "1.0我会写名字",
+                                                            "standard": {
+                                                                "name": "标准字体",
+                                                                "files": {
+                                                                    "1.pdf": "http://49.235.53.53:9002/api/v1/characters/pdf-download/12/1.pdf",
+                                                                    "2.pdf": "http://49.235.53.53:9002/api/v1/characters/pdf-download/12/2.pdf"
+                                                                }
+                                                            },
+                                                            "handwritten": {
+                                                                "name": "手写字体",
+                                                                "files": {}
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                "试": {
+                                                    "have_word": 0,
+                                                    "info": [],
+                                                    "pdf": []
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "参数错误（超过20个汉字）": {
+                                        "summary": "http_code=422，HTTP 状态码已映射为 200",
+                                        "value": {
+                                            "http_code": 422,
+                                            "status": 1,
+                                            "message": "最多接收20个汉字",
+                                            "errors": {
+                                                "text": ["最多接收20个汉字"]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {"$ref": "#/components/responses/Unauthorized"}
+                }
+            }
+        },
+        "/api/v1/characters/missing-fonts": {
+            "get": {
+                "tags": ["字库管理"],
+                "summary": "缺失字库分页列表",
+                "description": "获取缺失的字库列表：标准字库使用次数大于 0 但 has_standard_font=0，或者手写字库使用次数大于 0 但 has_handwritten_font=0 的记录；按 id 升序分页返回。",
+                "operationId": "listMissingFonts",
+                "security": [{"BearerAuth": []}],
+                "parameters": [
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "description": "每页条数，默认 15",
+                        "schema": {"type": "integer", "default": 15, "minimum": 1},
+                        "example": 15
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "页码，默认 1",
+                        "schema": {"type": "integer", "default": 1, "minimum": 1},
+                        "example": 1
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "缺失字库分页列表（data + meta）",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/MissingFontsSuccessResponse"},
+                                "example": {
+                                    "http_code": 200,
+                                    "status": 0,
+                                    "data": [
+                                        {
+                                            "id": 1,
+                                            "character": "某",
+                                            "last_registered_at": "2026-10-20 02:55:11",
+                                            "remark": "缺手写体"
+                                        },
+                                        {
+                                            "id": 2,
+                                            "character": "甲",
+                                            "last_registered_at": null,
+                                            "remark": "缺标准体、缺手写体"
+                                        }
+                                    ],
+                                    "meta": {
+                                        "current_page": 1,
+                                        "from": 1,
+                                        "last_page": 1,
+                                        "per_page": 15,
+                                        "to": 2,
+                                        "total": 2
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {"$ref": "#/components/responses/Unauthorized"}
+                }
+            }
+        },
+        "/api/v1/characters/missing-fonts/export": {
+            "get": {
+                "tags": ["字库管理"],
+                "summary": "导出缺失字库列表 Excel",
+                "description": "导出全部缺失字库记录为 xlsx 文件（不分页）。列：ID、汉字、最后登记时间、备注（缺标准体 / 缺手写体）。响应为二进制文件流，不经 JSON 信封化处理。",
+                "operationId": "exportMissingFonts",
+                "security": [{"BearerAuth": []}],
+                "responses": {
+                    "200": {
+                        "description": "xlsx 文件二进制流（attachment 下载）",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "attachment；下载文件名 缺失字库列表_{Ymd_His}.xlsx（中文文件名经 RFC5987 filename* 编码，并附 ASCII 回退文件名 missing_fonts_{时间戳}.xlsx）",
+                                "schema": {"type": "string"}
+                            }
+                        },
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {"type": "string", "format": "binary"}
+                            }
+                        }
+                    },
+                    "401": {"$ref": "#/components/responses/Unauthorized"}
+                }
+            }
+        },
+        "/api/v1/characters/pdf-download/{pdf_page}/{file}": {
+            "get": {
+                "tags": ["pdf下载"],
+                "summary": "打开单字 pdf 文件",
+                "description": "浏览器直接打开 pdf 单页目录下的数字编号 pdf 文件（免登录可直接访问，inline 方式不触发下载；文件路径按单页记录的 pdf_relative_path 目录约定读取）。响应为二进制文件流，不经 JSON 信封化处理。仅已完成字帖记录的单字页通常有可打开文件（依赖单页 pdf 生成命令产出）。字库查询接口（/api/v1/characters/check）返回的 files 下载链接即指向该地址（APP_URL 前缀的绝对地址）。",
+                "operationId": "downloadPagePdf",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "pdf_page",
+                        "in": "path",
+                        "required": true,
+                        "description": "pdf 单页记录 ID（name_copybook_pdf_pages.id，即字库查询接口返回的下载链接中的数字段）",
+                        "schema": {"type": "integer"},
+                        "example": 12
+                    },
+                    {
+                        "name": "file",
+                        "in": "path",
+                        "required": true,
+                        "description": "单页目录下的 pdf 文件名（数字编号，如 1.pdf）",
+                        "schema": {"type": "string", "pattern": "^[0-9]+\\.pdf$"},
+                        "example": "1.pdf"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "pdf 文件二进制流（inline，浏览器直接打开，不触发下载）",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "inline；文件名 {汉字}_{版本代码}_{字体}_{笔顺}_{多音字编码}_{编号}.pdf（如 测_ncv_1_standard_1_2_1.pdf，浏览器另存时的建议文件名）",
+                                "schema": {"type": "string"}
+                            }
+                        },
+                        "content": {
+                            "application/pdf": {
+                                "schema": {"type": "string", "format": "binary"}
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "pdf 单页记录不存在，或单字 pdf 文件不存在",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorResponse"},
+                                "example": {
+                                    "http_code": 404,
+                                    "status": 1,
+                                    "success": false,
+                                    "message": "单字pdf文件不存在"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "服务器未配置单页 pdf 文件根目录（COPYBOOK_PAGE_PDF_PATH）",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorResponse"},
+                                "example": {
+                                    "http_code": 500,
+                                    "status": 1,
+                                    "success": false,
+                                    "message": "未配置单页pdf文件根目录（COPYBOOK_PAGE_PDF_PATH）"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/name-copybooks/{name_copybook}/download": {
+            "get": {
+                "tags": ["pdf下载"],
+                "summary": "打开整本字帖 pdf 文件",
+                "description": "浏览器直接打开姓名字帖的最终整本 pdf 文件（免登录可直接访问，inline 方式不触发下载）。仅已完成（completed）的记录可打开，未完成的记录返回业务错误 http_code=409；每次成功响应把记录的下载次数加 1。响应为二进制文件流，不经 JSON 信封化处理。已完结列表接口（/api/v1/name-copybooks/finished）为已完成最终 pdf 生成的记录返回的 down_url 即指向该地址（APP_URL 前缀的绝对地址，附 gender=男/女 查询参数，接口本身不使用该参数）。",
+                "operationId": "downloadNameCopybook",
+                "security": [],
+                "parameters": [
+                    {
+                        "name": "name_copybook",
+                        "in": "path",
+                        "required": true,
+                        "description": "姓名字帖记录 ID（name_copybooks.id）",
+                        "schema": {"type": "integer"},
+                        "example": 1
+                    },
+                    {
+                        "name": "gender",
+                        "in": "query",
+                        "required": false,
+                        "description": "down_url 附带的性别标记（男/女），接口本身不处理该参数，仅便于前端按性别区分（男生、女生选用不同的封面和内容页纸张）",
+                        "schema": {"type": "string", "enum": ["男", "女"]},
+                        "example": "男"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "成功时返回整本字帖 pdf 二进制流（inline，浏览器直接打开，Content-Type: application/pdf）；记录未完成时同为 HTTP 200 但返回 JSON 信封（Content-Type: application/json，http_code=409）",
+                        "headers": {
+                            "Content-Disposition": {
+                                "description": "inline；文件名 {姓名}字帖.pdf（如 张三字帖.pdf，浏览器另存时的建议文件名）——仅 pdf 文件响应携带",
+                                "schema": {"type": "string"}
+                            }
+                        },
+                        "content": {
+                            "application/pdf": {
+                                "schema": {"type": "string", "format": "binary"}
+                            },
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorResponse"},
+                                "example": {
+                                    "http_code": 409,
+                                    "status": 1,
+                                    "success": false,
+                                    "message": "字帖记录未完成，无法下载"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "字帖记录不存在，或整本 pdf 文件不存在",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorResponse"},
+                                "example": {
+                                    "http_code": 404,
+                                    "status": 1,
+                                    "success": false,
+                                    "message": "整本pdf文件不存在"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "服务器未配置单页 pdf 文件根目录（COPYBOOK_PAGE_PDF_PATH）",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/ErrorResponse"},
+                                "example": {
+                                    "http_code": 500,
+                                    "status": 1,
+                                    "success": false,
+                                    "message": "未配置单页pdf文件根目录（COPYBOOK_PAGE_PDF_PATH）"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "BearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": "JWT 管理员登录（token 经 POST /api/v1/admin/login 获取）"
+            }
+        },
+        "responses": {
+            "Unauthorized": {
+                "description": "未登录或登录已过期（HTTP 401 保持不变）",
+                "content": {
+                    "application/json": {
+                        "schema": {"$ref": "#/components/schemas/ErrorResponse"},
+                        "example": {
+                            "http_code": 401,
+                            "status": 1,
+                            "message": "Unauthenticated."
+                        }
+                    }
+                }
+            }
+        },
+        "schemas": {
+            "ErrorResponse": {
+                "type": "object",
+                "description": "统一错误响应（信封化后 http_code 保存原始 HTTP 状态码，status 为 1；HTTP 状态码 401/403/404/500 保持原值，其余如 422/409 统一映射为 HTTP 200）",
+                "properties": {
+                    "http_code": {
+                        "type": "integer",
+                        "description": "原始 HTTP 状态码",
+                        "example": 422
+                    },
+                    "status": {
+                        "type": "integer",
+                        "description": "业务状态码，非 2xx 一律为 1",
+                        "example": 1
+                    },
+                    "success": {
+                        "type": "boolean",
+                        "description": "固定为 false（部分接口的错误响应不含该字段）",
+                        "example": false
+                    },
+                    "message": {
+                        "type": "string",
+                        "description": "错误描述信息",
+                        "example": "最多接收20个汉字"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "description": "字段校验错误（http_code=422 时返回），键为字段名，值为错误信息数组",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {"type": "string"}
+                        }
+                    }
+                }
+            },
+            "PaginationMeta": {
+                "type": "object",
+                "description": "分页信息",
+                "properties": {
+                    "current_page": {"type": "integer", "description": "当前页码", "example": 1},
+                    "from": {"type": "integer", "nullable": true, "description": "当前页首条记录序号（无数据为 null）", "example": 1},
+                    "last_page": {"type": "integer", "description": "最后一页页码", "example": 1},
+                    "per_page": {"type": "integer", "description": "每页条数", "example": 15},
+                    "to": {"type": "integer", "nullable": true, "description": "当前页末条记录序号（无数据为 null）", "example": 2},
+                    "total": {"type": "integer", "description": "总条数", "example": 2}
+                }
+            },
+            "MissingFontCharacter": {
+                "type": "object",
+                "description": "缺失字库列表项",
+                "properties": {
+                    "id": {"type": "integer", "description": "字库记录 ID", "example": 1},
+                    "character": {"type": "string", "description": "汉字", "example": "某"},
+                    "last_registered_at": {"type": "string", "nullable": true, "description": "最后登记时间（Y-m-d H:i:s），无使用记录时为 null", "example": "2026-10-20 02:55:11"},
+                    "remark": {"type": "string", "description": "缺失备注：缺标准体 / 缺手写体（两者均缺失时以顿号连接）", "example": "缺标准体、缺手写体"}
+                }
+            },
+            "MissingFontsSuccessResponse": {
+                "type": "object",
+                "description": "缺失字库分页列表响应",
+                "properties": {
+                    "http_code": {"type": "integer", "description": "原始 HTTP 状态码", "example": 200},
+                    "status": {"type": "integer", "description": "业务状态码，2xx 为 0", "example": 0},
+                    "data": {
+                        "type": "array",
+                        "description": "缺失字库记录列表（按 id 升序）",
+                        "items": {"$ref": "#/components/schemas/MissingFontCharacter"}
+                    },
+                    "meta": {"$ref": "#/components/schemas/PaginationMeta"}
+                }
+            },
+            "CharacterCheckItem": {
+                "type": "object",
+                "description": "单个汉字的查询结果",
+                "properties": {
+                    "have_word": {
+                        "type": "integer",
+                        "enum": [0, 1],
+                        "description": "字库表（characters）有该字记录返回 1，否则返回 0",
+                        "example": 1
+                    },
+                    "info": {
+                        "description": "有记录时返回字库标记对象，无记录时返回空数组",
+                        "properties": {
+                            "has_standard_font": {"type": "boolean", "description": "是否有标准体字库", "example": true},
+                            "has_handwritten_font": {"type": "boolean", "description": "是否有手写体字库", "example": false}
+                        }
+                    },
+                    "pdf": {
+                        "type": "object",
+                        "description": "单字 pdf 文件下载链接，按版本代码分组（如 ncv_1）；无可下载文件时为空数组。每个版本节点含 version_name（版本名称，取版本表 name，版本记录缺失时为空串）与 standard / handwritten 两个字体分组（name 为字体中文名，files 为 文件名 => 下载链接（APP_URL 前缀的绝对地址，免登录可直接访问），该字体无文件时为空数组）。同版本同字体下不同单页（笔顺/多音字编码不同）出现同名文件时，以 attr_{笔顺}_{多音字编码}/ 前缀区分文件名",
+                        "additionalProperties": {
+                            "type": "object",
+                            "description": "以版本代码为键（如 ncv_1）",
+                            "required": ["version_name", "standard", "handwritten"],
+                            "properties": {
+                                "version_name": {"type": "string", "description": "版本名称（name_copybook_versions.name，版本记录缺失时为空串）", "example": "1.0我会写名字"},
+                                "standard": {"$ref": "#/components/schemas/FontPdfFiles"},
+                                "handwritten": {"$ref": "#/components/schemas/FontPdfFiles"}
+                            }
+                        }
+                    }
+                }
+            },
+            "FontPdfFiles": {
+                "type": "object",
+                "description": "单个字体分组的单字 pdf 文件（standard → 标准字体，handwritten → 手写字体）",
+                "properties": {
+                    "name": {"type": "string", "description": "字体中文名", "enum": ["标准字体", "手写字体"]},
+                    "files": {
+                        "type": "object",
+                        "description": "文件名 => 下载链接（APP_URL 前缀的绝对地址，APP_URL 末尾斜杠已去除，免登录可直接访问）；该字体无可下载文件时为空对象",
+                        "additionalProperties": {"type": "string", "example": "http://49.235.53.53:9002/api/v1/characters/pdf-download/12/1.pdf"}
+                    }
+                }
+            },
+            "CheckSuccessResponse": {
+                "type": "object",
+                "description": "汉字拆分字库查询成功响应",
+                "properties": {
+                    "http_code": {"type": "integer", "description": "原始 HTTP 状态码", "example": 200},
+                    "status": {"type": "integer", "description": "业务状态码，2xx 为 0", "example": 0},
+                    "success": {"type": "boolean", "description": "固定为 true", "example": true},
+                    "data": {
+                        "type": "object",
+                        "description": "按输入首次出现顺序以单个汉字为键（重复单字合并）",
+                        "additionalProperties": {"$ref": "#/components/schemas/CharacterCheckItem"}
+                    }
+                }
+            }
+        }
+    }
+}

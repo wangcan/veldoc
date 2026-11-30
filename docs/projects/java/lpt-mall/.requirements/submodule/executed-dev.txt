@@ -1,0 +1,56 @@
+需求
+
+1. 增加连接书法大赛数据库配置； 测试、研发环境连接信息：
+   DB_CONNECTION=mysql
+   DB_HOST=172.17.16.122
+   DB_PORT=3306
+   DB_DATABASE=ctest_calligraphy
+   DB_USERNAME=root
+   DB_PASSWORD="lptdata123"
+2. 用到书法大赛数据库如下数据表: 用户表 contestant；书法作品表 contest_submission。
+
+3. 书法大赛奖项相关配置信息：
+
+奖项配置：
+
+奖项代码            奖项名称     奖金（元）    礼金（元）
+grandprize          最高奖       100000        10000
+topcursivescript    最高奖提名   50000         5000
+toprunningscript    最高奖提名   50000         5000
+specialprize        特等奖       10000         1000
+firstprize          一等奖       2000          500
+secondprize         二等奖       1000          500
+thirdprize          三等奖       0             500
+selected            优胜奖       0             100
+
+书体配置：
+代码            名称
+regularscript   楷书
+runningscript   行书
+cursivescript   草书
+   
+3. 新增一个获取当前登录用户的书法大赛获奖作品信息接口，接口逻辑功能如下：
+ - 功能归到pay/wallet 相关模块
+ - 接口地址 /app-api/pay/wallet/getCalligraphyPrize 
+ - 返回值至少包括两个选项: 
+   a. havePhone 是否有手机号，当前用户有手机号 havePhone=1，否则 havePhone=0;
+   b. havePrize 是否获奖，为0，未参与大赛；1 参赛但未获奖，2 参赛并获奖；
+ - 获取获奖信息
+   a. 以当前用户手机号为条件，从书法大赛数据库查询参赛作品，参考sql： SELECT * FROM `contest_submission` AS `cs`, `contestant` AS `c` WHERE `c`.`id` = `cs`.`contestant_id` AND `c`.`phone` = '19947701739';
+   b. 无查询结果，表示当前手机号未参赛 havePrize=0；接口终止返回；
+   c. 有查询结果，表示当前手机号参加了比赛；读取review_status值，如果review_status 不在上述 奖项配置，则作品未获奖 havePrize=1 接口终止返回；
+   d. 获奖作品返回获奖信息：
+      作品信息相关：
+
+      id: 作品ID  取值：contest_submission.id
+      have_show: 是否已展示 取值：contest_submission.have_show
+      work_code: 作品代码, 取值：contest_submission.work_code
+      review_status: 奖项代码 取值：contest_submission.review_status
+      prize_name: 奖项名称 （根据代码和上述奖项配置获取）
+      prize_cash: 奖金 （根据代码和上述奖项配置获取）
+      prize:      礼金 （根据代码和上述奖项配置获取）
+      prize_picture:  荣誉证书图片url 图片url拼接逻辑 https://shufadasai-1254153797.cos.ap-shanghai.myqcloud.com/ + prizepic + /{{work_code}}_{{id}}.jpg
+
+
+忽略以下所有需求描述
+1. 比照 /admin-api/product/spu/update-status 为商品新增一个 单独编辑排序的接口；

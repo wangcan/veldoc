@@ -1,0 +1,15 @@
+
+所有功能归到定制字帖模块Copybook；
+定制字帖模块使用MySQL类型的数据库job_copybook；
+
+定制姓名字帖业务，根据用户提供的姓名、性别、版式，为用户生成相应的字帖pdf文件供打印装订成册。姓名字帖可以为男生、女生选用不用的封面和内容页纸张。
+
+需求：
+
+copybook:sync-fonts 命令执行后，对name_copybooks 中status=font_abnormal 的记录，重新做无字库异常验证；并根据验证结果，更新status和exception_message字段值；对没有无字库异常的记录，生成对应的name_copybook_pdf_relations和name_copybook_pdf_pages 记录；
+
+忽略以下所有需求描述
+
+需求2：
+为以下接口生成接口文档，格式为符合Swagger3.0格式的json文件，文件保存在：.requirements/module/copybook/api-ext.json
+- /api/v1/name-copybooks/*

@@ -4,11 +4,18 @@
 定制姓名字帖业务，根据用户提供的姓名、性别、版式，为用户生成相应的字帖pdf文件供打印装订成册。姓名字帖可以为男生、女生选用不用的封面和内容页纸张。
 
 需求：
-1. 分析Copybook模块，整理一份完整的功能介绍和使用手册文档，文档保存在：.requirements/modules/copybook/readme.md
-2. 分析Copybook模块，基于模块功能，反向整理出一份产品需求文档，文档保存在：.requirements/modules/copybook/prod.md
+1. node脚步执行完成后，读取记录的 pdf_relative_path 目录下的文件，当有fail.pdf文件，额外做如下处理：删除pdf_relative_path 目录下所有文件；
+2. name_copybooks 新增一个字段：is_merge_running 标记是否正在拼接整本pdf；
+3. copybook:generate-final-pdfs 拼接最终字帖pdf的操作，转移到异步队列处理；队列任务生成后，is_merge_running 标记为1；
+4. 拼接最终字帖pdf的队列任务完成后，is_merge_running 置为0；
+5. copybook:generate-final-pdfs 定时任务，获取条件，增加一个 is_merge_running=0；
+6. 增加一个辅助排查问题的路由，路由不做登录验证：
+   - 接收name_copybooks 一个活多个id；
+
+   - 以html格式循环输出name_copybooks 记录的  id、version_code、layout_name、status、exception_message、以新页面打开整本字帖的pdf的a标签；
+   - 读取每个记录的name_copybook_pdf_relations 全部记录；记录的sort、page_code、pdf_page_id、status、以新页面打开pdf_page_id对应的单页pdf的a标签；
 
 忽略以下所有需求描述
 
 需求2：
-为以下接口生成接口文档，格式为符合Swagger3.0格式的json文件，文件保存在：.requirements/module/copybook/api-ext.json
-- /api/v1/name-copybooks/*
+为以下接口生成接口文档，格式为符合Swagger3.0格式的json文件，文件保存在：.requirements/modules/copybook/api-new.json

@@ -1,0 +1,38 @@
+需求（2026-10-21 第六批，task.txt 前半部分；后半部分 Swagger 接口文档按「忽略以下所有需求描述」跳过）：
+copybook:generate-page-pdfs 调用 nodejs 脚本生成单页 pdf 功能调整：
+1. name_copybook_pdf_pages 新增一个姓名字段（保存关联 name_copybooks 的 name 值）与一个
+   pdf 相对路径字段（相对路径规则：单字页 {version_code}/{font}/单字/{character}/attr_{has_stroke_order}_{polyphonic_code}/，
+   组合页 {version_code}/{font}/姓名/{character}/attr_{has_stroke_order}_{polyphonic_code}/；
+   PDF文件根目录/相对路径 目录不存在时系统创建）；
+2. is_single_character=1 生成规则不变；is_single_character=0 时 character 保存关联字帖记录的
+   name 值，记录基于 version_code + font + has_stroke_order + character + polyphonic_code 唯一，
+   不存在时新增，记录 id 关联到 name_copybook_pdf_relations；
+3. 脚本路径统一为 {脚本根目录}/index.js；
+4. 脚本参数为一段 JSON：单字页 {"format":..,"character":..,"has_stroke_order":..,"fontstyle":..,"polyphonic_code":..}，
+   组合页以 name 键替代 character 键（需求原文 "polyphonic_code"="{...}" 为笔误，按 "polyphonic_code":"{...}" 实现）。
+
+执行说明（2026-10-21 第六批）：
+- 迁移 2026_10_21_111148_add_name_and_pdf_relative_path_to_name_copybook_pdf_pages_table：
+  新增 name（string 64 非空默认 ''）与 pdf_relative_path（string 255 非空默认 ''）两字段；
+  唯一索引由 (version_code,font,has_stroke_order,character,font_library_id,page_code,polyphonic_code)
+  调整为去掉 page_code（单字页规则不变——page_code 本就不参与其唯一键；组合页 font_library_id
+  恒 0，等效于需求的五字段唯一键）；存量数据迁移：组合页按关联字帖记录的姓名拆分/合并
+  （部分组合内容的单页可能被多个姓名复用，逐姓名指向 character=该姓名 的单页，不存在时新增）、
+  迁移后无关联引用的组合页删除、按新唯一键合并残余重复、name 取最早关联记录的字帖姓名回填、
+  pdf_relative_path 按行内字段计算回填；已在 job_copybook 存量库执行（9 单页 11 关联 →
+  6 单页 11 关联，full/fullext 与 part1/part2 正确并入姓名组合页）。
+- 服务层 createPdfRelations：组合页 character=name（姓名值）、新增单页写入 name=关联字帖姓名与
+  pdf_relative_path（NameCopybookPdfPage::buildPdfRelativePath 统一计算，单字页"单字"段、组合页
+  "姓名"段）；firstOrCreate 唯一键同步调整为不含 page_code；同一姓名不同单页代码的组合页
+  复用同一条单页记录，relations 仍按单页代码逐条生成。
+- 命令 copybook:generate-page-pdfs：脚本统一为 {COPYBOOK_NODE_SCRIPT_PATH}/index.js；参数改为
+  单个 JSON 参数（json_encode + JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES，单字页
+  character 键 / 组合页 name 键），不再传 --pdf_root 等参数；调用脚本前按单页 pdf_relative_path
+  在 {COPYBOOK_PAGE_PDF_PATH}/{相对路径} 创建目录（不存在时）；状态同步/生成计数/日志/获取条件
+  均沿用第五批逻辑。
+- 已知过渡缺口：整本命令 copybook:generate-final-pdfs 仍按旧平铺路径
+  {根目录}/{版本}/{字体}/{汉字}_{编码}_{笔顺}.pdf 校验并读取单页 pdf，与新的相对路径目录约定
+  暂不一致（目录内文件名规则本批需求未定义），待后续批次对齐。
+- 测试：GeneratePagePdfsCommandTest 重写为新脚本接口（单脚本+JSON 断言+目录创建断言）；
+  NameCopybookTest / SyncFontsCommandTest / GenerateFinalPdfsCommandTest 按组合页合并规则更新
+  页数与复用断言；模块 158 个测试全部通过。
