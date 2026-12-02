@@ -27,7 +27,7 @@ case $1 in
   ;;
 'laravel')
   fullPath="${targetPath}rd/backend/laravel/"
-  sourcePath="/data/project/backend/ai-laravel"
+  sourcePath="/data/project/backend/new-laravel"
   resources=(.mcp.json boost.json .claude .requirements CLAUDE.md README.md)
   ;;
 'ruoyi')
