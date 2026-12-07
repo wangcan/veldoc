@@ -1,0 +1,6 @@
+需求：
+1. 分析一下项目当前是如何处理多模块的；是否使用了第三方多模块管理类库；对比当前处理多模块的模式和 nwidart/laravel-modules 处理多模块的优劣；
+2. 是否可以使用nwidart/laravel-modules 管理维护多模块;
+3. 有没有更好的多模块管理和维护类库；
+结果保存到 .requirements/md/info/mul-module.md
+

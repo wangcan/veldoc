@@ -1,0 +1,68 @@
+{
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "enableAllProjectMcpServers": true,
+    "permissions": {
+        "allow": [
+            "Bash(php artisan *)",
+            "Bash(php artisan)",
+            "Bash(vendor/bin/pint *)",
+            "Bash(vendor/bin/phpunit *)",
+            "Bash(composer install *)",
+            "Bash(composer dump-autoload *)",
+            "Bash(composer show *)",
+            "Bash(composer validate *)",
+            "Bash(git status*)",
+            "Bash(git diff*)",
+            "Bash(git log*)",
+            "Bash(git show*)"
+        ],
+        "deny": [
+            "Bash(php artisan db:wipe --force*)",
+            "Bash(php artisan migrate:fresh --force*)",
+            "Bash(php artisan migrate:reset --force*)",
+            "Bash(php artisan migrate:rollback --force*)",
+            "Read(.env.production)",
+            "Read(.env.live)",
+            "Read(.env.backup)"
+        ]
+    },
+    "hooks": {
+        "SessionStart": [
+            {
+                "matcher": "",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "php .claude/hooks/module-context.php"
+                    }
+                ]
+            }
+        ],
+        "PreToolUse": [
+            {
+                "matcher": "Bash",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "php .claude/hooks/guard-database.php"
+                    }
+                ]
+            }
+        ],
+        "PostToolUse": [
+            {
+                "matcher": "Edit|Write",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "php .claude/hooks/format-php.php"
+                    },
+                    {
+                        "type": "command",
+                        "command": "php .claude/hooks/check-db-binding.php"
+                    }
+                ]
+            }
+        ]
+    }
+}

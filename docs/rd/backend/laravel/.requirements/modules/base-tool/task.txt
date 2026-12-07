@@ -1,0 +1,36 @@
+基础工具模块 baseTool；
+1. Web项目基础功能模块集合；
+2. 可以为其他模块提供更底层的业务功能支持；
+3. 涉及到数据库时，默认使用使用基于MySQL的基础数据库 DB_DATABASE=online_passport
+
+需求2：
+
+在baseTool模块下，生成一条为项目各个模块的api接口生成接口文档的命令：
+1. 命令接收模块代码参数，如：baseTool、userCenter等；根据模块代码为指定模块的api接口生成文档；
+2. 命令接收返回接口类型参数，类型支持全量、增量两种；
+  - 全量指，为模块下所有接口生成接口文档，并记录当前全量的标识；
+  - 增量则只为上次全量记录之后，新增的接口生成接口文档；
+  - 没指定类型时，按全量类型处理；
+3. 最终生成的接口文档格式为符合Swagger3.0格式的json文件格式；
+4. json文件存储路径：
+  - 全量文档路径：.requirements/modules/{模块路径}/api.json
+  - 增量文档路径：.requirements/modules/{模块路径}/api-new.json
+
+
+本次忽略以下所有需求描述
+
+需求1：
+
+用nwidart/laravel-modules新增一个通用的基础工具用模块，baseTool。
+
+模块功能：
+1. 提供图像验证码相关的功能；
+2. 提供生成、读取二维码相关的功能；
+3. 提供短信发送相关的功能:
+   - 基于MySQL数据表管理维护短信平台；管理维护短信发送记录；
+   - 发送验证码，支持不同验证码使用场景，如 注册/登录、注销等；
+   - 短信相关数据表，添加一些测试数据，包括 aliyun、tencent 平台；
+
+
+需求执行结果短信相关的保存到文件：.requirements/md/modules/base-tool/sms.md
+其他执行结果，保存到文件：.requirements/md/modules/base-tool/base-tool.md
