@@ -174,3 +174,113 @@ system_roles（spatie roles + ruoyi system_role 业务字段）
 | `config/permission.php`、`bootstrap/app.php` | spatie 模型/表名映射、中间件别名、异常渲染 |
 | `tests/Feature/UserCenter/` | 功能测试 |
 | `.requirements/md/develop/user-center/permission.md` | 本记录 |
+
+---
+
+# 第二轮：对齐 ruoyi-vue-pro 权限系统（2026-12-09）
+
+- 需求来源：`.requirements/modules/user-center/task.php`（当前角色、权限、管理员、
+  管理员鉴权功能不够完善，需要进一步调整优化；排除多租户，其余尽可能与
+  ruoyi-vue-pro 权限系统保持一致）
+- 参考代码：`/data/java/ruoyi-vue-pro/` 的 `AuthController` / `PermissionServiceImpl` /
+  `RoleServiceImpl` / `MenuServiceImpl` / `DeptServiceImpl` / `PostServiceImpl` /
+  `UserController` / `UserProfileController` / `LoginLogController` 与
+  `DataScopeEnum` / `LoginLogTypeEnum` / `LoginResultEnum`
+
+## 本轮补齐的能力（比照 ruoyi 逐项对齐）
+
+| 领域 | 本轮落地 |
+| --- | --- |
+| 权限判定语义 | 新增 `PermissionService` + `CheckPermission` 中间件（`permission` 别名重定向）：**启用角色 → 菜单派生权限**（禁用角色不参与，比照 `getEnableUserRoleListByUserIdFromCache`），super_admin 全量放行；spatie 原生 can() 不感知角色状态，故路由保护不再走 spatie 中间件（`role:` / `role_or_permission:` 保留） |
+| 部门 | `system_depts`（树形 CRUD + 精简列表 + 子孙部门解析），比照 `DeptController` / `DeptServiceImpl`（父级防环、同级重名、有子部门禁删、引用校验存在且启用） |
+| 岗位 | `system_posts` + `system_user_posts`（分页 CRUD + 精简列表），用户岗位整体同步；删除岗位解除用户挂载（比 ruoyi 更严格：ruoyi 不清理 `system_user_post`） |
+| 数据范围 | `system_roles` 增加 `data_scope`（1全部/2指定部门/3本部门/4本部门及以下/5仅本人）与 `data_scope_dept_ids`；`PUT /roles/{role}/data-scope`（比照 `assign-role-data-scope`）；`PermissionService::userDeptDataPermission` 汇总输出 `{all, dept_ids, self}`（比照 `getDeptDataPermission`）供业务模块按部门过滤 |
+| 管理员鉴权 | ① 登录图形验证码（复用 baseTool CaptchaService，`usercenter.auth.captcha_enable` 开关默认开，比照 `yudao.captcha.enable`）；② **双令牌**：登录签发「访问令牌（默认 TTL）+ 刷新令牌（`token_type=refresh_token` 声明 + `usercenter.auth.refresh_ttl`，默认 30 天）」，`POST /auth/refresh` 以刷新令牌换新对（旧刷新令牌一次性拉黑），刷新令牌不得作为访问令牌（EnsureTokenVersionMatches 拒绝）；③ 登录/登出/失败写 `system_login_logs`（比照 `createLoginLog`，result 枚举含验证码/禁用/删除场景码）；④ 登录成功更新 `last_login_ip` / `last_login_at`（比照 `updateUserLogin`） |
+| 权限信息聚合 | `GET /auth/permission-info` 一次返回 user + roles + permissions + 菜单树（比照 `get-permission-info`，导航树剔除按钮节点，禁用角色/菜单剔除；super_admin=全部） |
+| 个人资料 | `GET/PUT /auth/profile`（比照 `UserProfileController`：昵称/邮箱/手机号/性别/头像，唯一性忽略自身） |
+| 精简列表 | `/users/simple`、`/roles/simple`、`/depts/simple`、`/posts/simple`、`/menus/simple`（比照各 `simple-list`，仅启用数据，登录即可访问无独立权限标识） |
+| 用户管理增强 | `PUT /users/{user}/status`（比照 `update-status`，权限 `system:user:update`）；用户字段增加 `dept_id` / `post_ids` / `avatar` / `sex` / `remark`；列表按部门过滤**含子部门**（比照 `getDeptCondition`） |
+| 角色管理增强 | 内置角色（type=1）一律禁改禁删（原仅 super_admin，比照 `validateRoleForUpdate`）；创建禁用 `super_admin` 标识（比照 `ROLE_ADMIN_CODE_ERROR`）与 display_name 重名校验；创建强制 `type=自定义`、默认 `data_scope=全部`（比照 `createRole`）；**删除角色改为级联清理用户挂载**（比照 `processRoleDeleted`，原「占用即 409」行为废止）；分配角色时校验角色存在且启用（比照 `validateRoleList`） |
+| 菜单管理增强 | 按钮节点路由/图标/组件字段归一化置空（比照 `initMenuProperty`） |
+| 登录日志查询 | `GET /login-logs`（比照 `LoginLogController` 分页查询，权限 `system:login-log:query`） |
+
+## 表结构变更（新增 6 个迁移，均跑在 mod_user_center）
+
+| 迁移 | 内容 |
+| --- | --- |
+| `create_system_depts_table` | 部门表（parent_id 树、name/sort/leader_user_id/phone/email/status） |
+| `create_system_posts_table` | 岗位表（code/name 唯一、sort/status/remark） |
+| `create_system_user_posts_table` | 用户-岗位关联（复合主键） |
+| `add_data_scope_to_system_roles_table` | data_scope + data_scope_dept_ids（JSON） |
+| `add_admin_fields_to_system_users_table` | dept_id/avatar/sex/remark/last_login_ip/last_login_at |
+| `create_system_login_logs_table` | 登录日志（log_type/username/user_ip/user_agent/result/created_at） |
+
+## 权限标识种子（MenuSeeder 增补，幂等）
+
+- 部门管理：`system:dept:query / create / update / delete`（列表与详情共用 query，比照 ruoyi）
+- 岗位管理：`system:post:query / create / update / delete`（分页与详情共用 query）
+- 角色管理新增按钮「设置数据权限」：`system:permission:assign-role-data-scope`
+- 日志管理（目录）→ 登录日志 → `system:login-log:query`
+- 种子后菜单 36 节点 / 权限登记 28 项（幂等补种不改动既有行）
+
+## 令牌响应（AuthTokenResource，增量字段不破坏 v1 契约）
+
+新增 ruoyi `AuthLoginRespVO` 对齐字段：`user_id` / `access_token` /
+`refresh_token` / `expires_time`；保留既有 `token`（= access_token）、
+`token_type` / `expires_in` / `user`。
+
+## 与 ruoyi-vue-pro 的差异（本轮取舍）
+
+| 差异 | 原因 |
+| --- | --- |
+| 令牌为 JWT 双令牌（非 OAuth2 存储型 token 对） | 模块基础需求固定 jwt-auth；行为面（登录签发对 / refresh-token 端点 / logout 拉黑）与 ruoyi 一致 |
+| 无 OAuth2 令牌管理端点（token 分页/删除、客户端管理） | JWT 无落库令牌，黑名单由 invalidate 承担 |
+| 禁用用户 / 重置密码即时吊销令牌（token_version + 1） | 沿用本项目 token_version 约定（删除/改密 +1），比 ruoyi「等令牌自然过期」更严格 |
+| 登录日志无 trace_id / user_type 列，无社交登录 | 单用户类型、无链路追踪与社交绑定子系统 |
+| 数据范围提供解析服务（userDeptDataPermission），未做 SQL 自动改写 | ruoyi 靠 MyBatis 拦截器 + @DataPermission；Laravel 无对应设施，业务模块接入时按 DTO 过滤（业务表尚无 dept_id 落点） |
+| 部门/岗位无 Excel 导入导出、无租户列 | 无 Excel 基础设施；排除多租户 |
+| 角色删除级联清理挂载（无物理外键风格保持一致） | ruoyi 逻辑删除 + processRoleDeleted 的等价实现 |
+| 用户 list/query 权限标识沿用首轮（user 模块与 ruoyi 一致；role/menu 为超集） | 避免破坏既有授权数据；新增 dept/post/login-log 严格按 ruoyi 标识 |
+
+## 验证
+
+- 全量 `php artisan test` → **211 用例 / 848 断言通过**（userCenter 143：认证 30 /
+  令牌版本 6 / 用户 31 / 角色 20 / 菜单 15 / 部门 12 / 岗位 13 / 个人资料 6 /
+  登录日志 7 / 权限系统 7... 以实际文件计），含每个新端点的成功、验证 422、
+  未认证 401、无权限 403 与响应信封断言；
+- 关键行为用例：禁用角色不授权（403）、刷新令牌一次性、刷新令牌不能作访问令牌、
+  验证码开关、内置角色保护、角色删除级联、禁用角色不可分配、数据范围读写、
+  部门过滤含子部门、禁用用户即时吊销令牌、登录日志分类落库；
+- 开发库（MySQL online_passport）：`module:migrate UserCenter` 6 个新迁移 Ran、
+  `module:seed` 幂等补种（36 菜单 / 28 权限）、tinker 冒烟：superadmin 登录
+  （密码按需求重置为 123456）→ 双令牌 claims 正确 → refresh 换新对 →
+  `hasAnyPermissions(system:dept:query)=true` → 登录日志/last_login 落库；
+- `vendor/bin/pint --dirty` 通过；`php artisan route:list --path=api/v1/user-center`
+  → 48 条；
+- 接口文档重生成：`php artisan module:api-docs UserCenter`（48 操作，覆盖
+  `.requirements/md/modules/user-center/api.json`）。
+
+## 变更文件清单（本轮）
+
+| 文件 | 变更 |
+| --- | --- |
+| `Modules/UserCenter/app/Enums/{DataScope,Sex,LoginLogType,LoginResult}.php` | 新增枚举 |
+| `Modules/UserCenter/app/Models/{Dept,Post,LoginLog}.php` | 新增模型（$connection/$table 显式声明） |
+| `Modules/UserCenter/app/Models/{User,Role}.php` | dept/posts 关系、管理员字段、data_scope cast、isBuiltin/isDisabled |
+| `Modules/UserCenter/app/Services/{PermissionService,DeptService,PostService,LoginLogService}.php` | 新增服务 |
+| `Modules/UserCenter/app/Services/{AuthService,UserService,RoleService,MenuService}.php` | 双令牌/验证码/登录日志、部门岗位/状态、数据范围/内置保护/级联、simpleTree/按钮归一化 |
+| `Modules/UserCenter/app/Http/Middleware/{CheckPermission,EnsureTokenVersionMatches}.php` | ruoyi 语义权限判定；刷新令牌/禁用用户拒绝 |
+| `Modules/UserCenter/app/Http/Controllers/{AuthController,UserController,RoleController,MenuController}.php` | 扩展端点 |
+| `Modules/UserCenter/app/Http/Controllers/{DeptController,PostController,LoginLogController}.php` | 新增控制器 |
+| `Modules/UserCenter/app/Http/Requests/…`（11 个新增 + 6 个更新） | 表单校验 |
+| `Modules/UserCenter/app/Http/Resources/…`（8 个新增 + 3 个更新） | 负载（含 AuthPermissionInfoResource、各 simple 资源） |
+| `Modules/UserCenter/app/Exceptions/{DeptStructureException,PostStructureException,RoleAssignmentException}.php` + 既有扩展 | 409 业务异常 |
+| `Modules/UserCenter/database/migrations/2026_12_09_*`（6 个） | 表结构 |
+| `Modules/UserCenter/database/factories/{DeptFactory,PostFactory,LoginLogFactory}.php` | 测试工厂 |
+| `Modules/UserCenter/database/seeders/MenuSeeder.php` | 部门/岗位/日志菜单 + 数据范围按钮 |
+| `Modules/UserCenter/config/config.php` | auth.captcha_enable / auth.refresh_ttl |
+| `bootstrap/app.php` | `permission` 别名 → CheckPermission；新异常渲染 |
+| `phpunit.xml`、`.env.example` | 验证码关闭 + 刷新 TTL 测试覆盖；env 键说明 |
+| `routes/api.php`（模块） | 48 条路由 |
+| `tests/Feature/UserCenter/`（4 个新增文件 + 4 个更新） | 功能测试 |
+| `.requirements/md/modules/user-center/api.json` | 接口文档重生成 |

@@ -3,7 +3,7 @@
     "info": {
         "title": "UserCenter 模块 API 文档",
         "description": "由 `php artisan module:api-docs` 自动生成，请勿手工编辑。\n响应统一经 NormalizeApiResponse 信封包装：业务状态在 `http_code` 字段，`status` 为 0/1。",
-        "version": "20261207061431"
+        "version": "20261209014937"
     },
     "paths": {
         "/api/v1/user-center/auth/login": {
@@ -11,7 +11,7 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "账号（name）+ 密码登录.",
+                "summary": "账号（name）+ 密码登录（图形验证码开启时需携带 captcha_id/captcha_code）.",
                 "operationId": "api.usercenter.auth.login",
                 "responses": {
                     "200": {
@@ -32,6 +32,15 @@
                                     "password": {
                                         "type": "string",
                                         "maxLength": 255
+                                    },
+                                    "captcha_id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "maxLength": 64
+                                    },
+                                    "captcha_code": {
+                                        "type": "string",
+                                        "maxLength": 16
                                     }
                                 },
                                 "required": [
@@ -49,7 +58,7 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "登出：当前令牌加入黑名单.",
+                "summary": "登出：当前访问令牌加入黑名单，并记录登出日志.",
                 "operationId": "api.usercenter.auth.logout",
                 "responses": {
                     "200": {
@@ -71,7 +80,7 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "当前登录用户（含角色与有效权限标识：直授 + 角色派生）.",
+                "summary": "当前登录用户（含角色与有效权限标识：启用角色派生权限）.",
                 "operationId": "api.usercenter.auth.me",
                 "responses": {
                     "200": {
@@ -93,7 +102,7 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "当前用户的导航菜单树（超级管理员=全部；普通用户=其角色的菜单）.",
+                "summary": "当前用户的导航菜单树（超级管理员=全部；普通用户=其启用角色的菜单）.",
                 "operationId": "api.usercenter.auth.menus",
                 "responses": {
                     "200": {
@@ -154,7 +163,7 @@
                 "tags": [
                     "Auth"
                 ],
-                "summary": "当前用户修改密码（token_version +1，返回携带新版本的令牌）.",
+                "summary": "当前用户修改密码（token_version +1，返回携带新版本的令牌对）.",
                 "operationId": "api.usercenter.auth.password.update",
                 "responses": {
                     "200": {
@@ -196,13 +205,13 @@
                 ]
             }
         },
-        "/api/v1/user-center/auth/refresh": {
-            "post": {
+        "/api/v1/user-center/auth/permission-info": {
+            "get": {
                 "tags": [
                     "Auth"
                 ],
-                "summary": "刷新令牌（旧令牌进黑名单）.",
-                "operationId": "api.usercenter.auth.refresh",
+                "summary": "当前用户的权限信息（比照 ruoyi get-permission-info：用户 + 角色标识 +",
+                "operationId": "api.usercenter.auth.permission-info",
                 "responses": {
                     "200": {
                         "description": "成功（响应体统一包含 http_code/status 信封字段）"
@@ -211,6 +220,443 @@
                         "description": "未认证（令牌缺失/无效/过期/版本失效）"
                     }
                 },
+                "description": "权限标识 + 导航菜单树一次返回，前端初始化用）.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/auth/profile": {
+            "get": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "当前用户个人资料（含角色/岗位/部门，比照 UserProfileController#getUserProfile）.",
+                "operationId": "api.usercenter.auth.profile",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "更新个人资料（昵称/邮箱/手机号/性别/头像）.",
+                "operationId": "api.usercenter.auth.profile.update",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/auth/refresh": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "刷新令牌：以刷新令牌换取新的令牌对（旧刷新令牌一次性失效）.",
+                "operationId": "api.usercenter.auth.refresh",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "refresh_token": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "refresh_token"
+                                ]
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/user-center/depts": {
+            "get": {
+                "tags": [
+                    "Dept"
+                ],
+                "summary": "部门树列表（按 name/status 过滤）.",
+                "operationId": "api.usercenter.depts.index",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 30
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "enabled",
+                                "disabled"
+                            ]
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Dept"
+                ],
+                "summary": "新建部门.",
+                "operationId": "api.usercenter.depts.store",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "parent_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 30
+                                    },
+                                    "sort": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9999
+                                    },
+                                    "leader_user_id": {
+                                        "type": "integer"
+                                    },
+                                    "phone": {
+                                        "type": "string",
+                                        "maxLength": 20
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "maxLength": 255
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enabled",
+                                            "disabled"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "name"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/depts/simple": {
+            "get": {
+                "tags": [
+                    "Dept"
+                ],
+                "summary": "精简部门列表：仅启用部门（前端下拉选项用；登录即可访问）.",
+                "operationId": "api.usercenter.depts.simple",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/depts/{dept}": {
+            "get": {
+                "tags": [
+                    "Dept"
+                ],
+                "summary": "部门详情.",
+                "operationId": "api.usercenter.depts.show",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "dept",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Dept"
+                ],
+                "summary": "更新部门（换父级防环、同级重名校验）.",
+                "operationId": "api.usercenter.depts.update",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "dept",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "parent_id": {
+                                        "type": "integer"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 30
+                                    },
+                                    "sort": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9999
+                                    },
+                                    "leader_user_id": {
+                                        "type": "integer"
+                                    },
+                                    "phone": {
+                                        "type": "string",
+                                        "maxLength": 20
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "maxLength": 255
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enabled",
+                                            "disabled"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "name"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Dept"
+                ],
+                "summary": "删除部门（存在子部门时拒绝）.",
+                "operationId": "api.usercenter.depts.destroy",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "dept",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/login-logs": {
+            "get": {
+                "tags": [
+                    "LoginLog"
+                ],
+                "summary": "登录日志分页查询（按 username/log_type/result 过滤）.",
+                "operationId": "api.usercenter.login-logs.index",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "username",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 100
+                        }
+                    },
+                    {
+                        "name": "log_type",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                100,
+                                103,
+                                200
+                            ]
+                        }
+                    },
+                    {
+                        "name": "result",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "enum": [
+                                0,
+                                10,
+                                20,
+                                21,
+                                22,
+                                31,
+                                32
+                            ]
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
                 "security": [
                     {
                         "bearerAuth": []
@@ -372,6 +818,29 @@
                         }
                     }
                 },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/menus/simple": {
+            "get": {
+                "tags": [
+                    "Menu"
+                ],
+                "summary": "精简菜单树：仅启用菜单含按钮（角色分配菜单的选项树；",
+                "operationId": "api.usercenter.menus.simple",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    }
+                },
+                "description": "登录即可访问，无独立权限标识）.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -571,6 +1040,301 @@
                 }
             }
         },
+        "/api/v1/user-center/posts": {
+            "get": {
+                "tags": [
+                    "Post"
+                ],
+                "summary": "岗位分页列表.",
+                "operationId": "api.usercenter.posts.index",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "name",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 50
+                        }
+                    },
+                    {
+                        "name": "code",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 50
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "enabled",
+                                "disabled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Post"
+                ],
+                "summary": "新建岗位.",
+                "operationId": "api.usercenter.posts.store",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "code": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "pattern": "^[a-z0-9_-]+$"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 50
+                                    },
+                                    "sort": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9999
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enabled",
+                                            "disabled"
+                                        ]
+                                    },
+                                    "remark": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                    }
+                                },
+                                "required": [
+                                    "code",
+                                    "name"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/posts/simple": {
+            "get": {
+                "tags": [
+                    "Post"
+                ],
+                "summary": "精简岗位列表：仅启用岗位（前端下拉选项用；登录即可访问）.",
+                "operationId": "api.usercenter.posts.simple",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/posts/{post}": {
+            "get": {
+                "tags": [
+                    "Post"
+                ],
+                "summary": "岗位详情.",
+                "operationId": "api.usercenter.posts.show",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "post",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Post"
+                ],
+                "summary": "更新岗位.",
+                "operationId": "api.usercenter.posts.update",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "post",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "code": {
+                                        "type": "string",
+                                        "maxLength": 50,
+                                        "pattern": "^[a-z0-9_-]+$"
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 50
+                                    },
+                                    "sort": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9999
+                                    },
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enabled",
+                                            "disabled"
+                                        ]
+                                    },
+                                    "remark": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                    }
+                                },
+                                "required": [
+                                    "code",
+                                    "name"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Post"
+                ],
+                "summary": "删除岗位（解除用户挂载）.",
+                "operationId": "api.usercenter.posts.destroy",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "post",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/user-center/roles": {
             "get": {
                 "tags": [
@@ -666,13 +1430,6 @@
                                         "minimum": 0,
                                         "maximum": 9999
                                     },
-                                    "type": {
-                                        "type": "integer",
-                                        "enum": [
-                                            1,
-                                            2
-                                        ]
-                                    },
                                     "status": {
                                         "type": "string",
                                         "enum": [
@@ -683,6 +1440,22 @@
                                     "remark": {
                                         "type": "string",
                                         "maxLength": 500
+                                    },
+                                    "data_scope": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1,
+                                            2,
+                                            3,
+                                            4,
+                                            5
+                                        ]
+                                    },
+                                    "data_scope_dept_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
                                     },
                                     "menu_ids": {
                                         "type": "array",
@@ -699,6 +1472,29 @@
                         }
                     }
                 },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/roles/simple": {
+            "get": {
+                "tags": [
+                    "Role"
+                ],
+                "summary": "精简角色列表：仅启用角色按 sort 排序（下拉选项/授权回显用；",
+                "operationId": "api.usercenter.roles.simple",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    }
+                },
+                "description": "登录即可访问，无独立权限标识）.",
                 "security": [
                     {
                         "bearerAuth": []
@@ -831,7 +1627,7 @@
                 "tags": [
                     "Role"
                 ],
-                "summary": "删除角色（有用户在用时禁止）.",
+                "summary": "删除角色（内置角色拒绝；级联清理用户挂载与派生权限）.",
                 "operationId": "api.usercenter.roles.destroy",
                 "responses": {
                     "200": {
@@ -854,6 +1650,72 @@
                         }
                     }
                 ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/user-center/roles/{role}/data-scope": {
+            "put": {
+                "tags": [
+                    "Role"
+                ],
+                "summary": "设置角色数据范围（比照 assign-role-data-scope）.",
+                "operationId": "api.usercenter.roles.data-scope.sync",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "role",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "data_scope": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1,
+                                            2,
+                                            3,
+                                            4,
+                                            5
+                                        ]
+                                    },
+                                    "dept_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "data_scope"
+                                ]
+                            }
+                        }
+                    }
+                },
                 "security": [
                     {
                         "bearerAuth": []
@@ -952,7 +1814,7 @@
                 "tags": [
                     "User"
                 ],
-                "summary": "用户分页列表（默认不含已删除用户）.",
+                "summary": "用户分页列表（默认不含已删除用户；dept_id 过滤含子部门）.",
                 "operationId": "api.usercenter.users.index",
                 "responses": {
                     "200": {
@@ -1003,6 +1865,14 @@
                                 "enabled",
                                 "disabled"
                             ]
+                        }
+                    },
+                    {
+                        "name": "dept_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
                         }
                     },
                     {
@@ -1083,7 +1953,31 @@
                                             "disabled"
                                         ]
                                     },
+                                    "dept_id": {
+                                        "type": "integer"
+                                    },
+                                    "avatar": {
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "sex": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1,
+                                            2
+                                        ]
+                                    },
+                                    "remark": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                    },
                                     "role_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "post_ids": {
                                         "type": "array",
                                         "items": {
                                             "type": "integer"
@@ -1105,12 +1999,35 @@
                 ]
             }
         },
+        "/api/v1/user-center/users/simple": {
+            "get": {
+                "tags": [
+                    "User"
+                ],
+                "summary": "精简用户列表：仅启用且未删除（前端下拉选项用，比照 getSimpleUserList；",
+                "operationId": "api.usercenter.users.simple",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    }
+                },
+                "description": "登录即可访问，无独立权限标识）.",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/user-center/users/{user}": {
             "get": {
                 "tags": [
                     "User"
                 ],
-                "summary": "用户详情.",
+                "summary": "用户详情（含角色与岗位）.",
                 "operationId": "api.usercenter.users.show",
                 "responses": {
                     "200": {
@@ -1197,7 +2114,31 @@
                                             "disabled"
                                         ]
                                     },
+                                    "dept_id": {
+                                        "type": "integer"
+                                    },
+                                    "avatar": {
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "sex": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1,
+                                            2
+                                        ]
+                                    },
+                                    "remark": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                    },
                                     "role_ids": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "post_ids": {
                                         "type": "array",
                                         "items": {
                                             "type": "integer"
@@ -1358,6 +2299,63 @@
                     }
                 ]
             }
+        },
+        "/api/v1/user-center/users/{user}/status": {
+            "put": {
+                "tags": [
+                    "User"
+                ],
+                "summary": "修改用户状态（比照 updateUserStatus；禁用时即时吊销用户令牌）.",
+                "operationId": "api.usercenter.users.status.update",
+                "responses": {
+                    "200": {
+                        "description": "成功（响应体统一包含 http_code/status 信封字段）"
+                    },
+                    "401": {
+                        "description": "未认证（令牌缺失/无效/过期/版本失效）"
+                    },
+                    "403": {
+                        "description": "已认证但无所需权限"
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "user",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enabled",
+                                            "disabled"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "status"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
         }
     },
     "components": {
@@ -1370,35 +2368,56 @@
         }
     },
     "x-full-snapshot": {
-        "generated_at": "2026-12-07T06:14:31+00:00",
+        "generated_at": "2026-12-09T01:49:37+00:00",
         "routes": [
+            "DELETE api/v1/user-center/depts/{dept}",
             "DELETE api/v1/user-center/menus/{menu}",
+            "DELETE api/v1/user-center/posts/{post}",
             "DELETE api/v1/user-center/roles/{role}",
             "DELETE api/v1/user-center/users/{user}",
             "GET api/v1/user-center/auth/me",
             "GET api/v1/user-center/auth/menus",
+            "GET api/v1/user-center/auth/permission-info",
+            "GET api/v1/user-center/auth/profile",
+            "GET api/v1/user-center/depts",
+            "GET api/v1/user-center/depts/simple",
+            "GET api/v1/user-center/depts/{dept}",
+            "GET api/v1/user-center/login-logs",
             "GET api/v1/user-center/menus",
+            "GET api/v1/user-center/menus/simple",
             "GET api/v1/user-center/menus/{menu}",
             "GET api/v1/user-center/ping",
+            "GET api/v1/user-center/posts",
+            "GET api/v1/user-center/posts/simple",
+            "GET api/v1/user-center/posts/{post}",
             "GET api/v1/user-center/roles",
+            "GET api/v1/user-center/roles/simple",
             "GET api/v1/user-center/roles/{role}",
             "GET api/v1/user-center/roles/{role}/menus",
             "GET api/v1/user-center/users",
+            "GET api/v1/user-center/users/simple",
             "GET api/v1/user-center/users/{user}",
             "POST api/v1/user-center/auth/login",
             "POST api/v1/user-center/auth/logout",
             "POST api/v1/user-center/auth/mobile-login",
             "POST api/v1/user-center/auth/refresh",
+            "POST api/v1/user-center/depts",
             "POST api/v1/user-center/menus",
+            "POST api/v1/user-center/posts",
             "POST api/v1/user-center/roles",
             "POST api/v1/user-center/users",
             "PUT api/v1/user-center/auth/password",
+            "PUT api/v1/user-center/auth/profile",
+            "PUT api/v1/user-center/depts/{dept}",
             "PUT api/v1/user-center/menus/{menu}",
+            "PUT api/v1/user-center/posts/{post}",
             "PUT api/v1/user-center/roles/{role}",
+            "PUT api/v1/user-center/roles/{role}/data-scope",
             "PUT api/v1/user-center/roles/{role}/menus",
             "PUT api/v1/user-center/users/{user}",
             "PUT api/v1/user-center/users/{user}/password",
-            "PUT api/v1/user-center/users/{user}/roles"
+            "PUT api/v1/user-center/users/{user}/roles",
+            "PUT api/v1/user-center/users/{user}/status"
         ]
     }
 }

@@ -1,8 +1,3 @@
-用户中心模块 userCenter；
-1. 模块只需支持api接口，模块不做任何模板渲染处理；
-2. 管理维护项目的用户；
-3. 管理维护项目的管理员、角色、菜单、权限；
-3. 使用基于MySQL的基础数据库 DB_DATABASE=online_passport
 
 基础需求：
 1. 用nwidart/laravel-modules新增一个用户中心模块userCenter。

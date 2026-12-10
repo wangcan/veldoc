@@ -1,341 +1,64 @@
-# Vue Vben Admin 项目指南
+# CLAUDE.md
 
-## 项目概述
+本文件是 Claude Code 在本仓库工作时的核心指令，编码细则见底部导入的规则文件。
 
-Vue Vben Admin 是一个基于 Vue 3 的现代化企业级管理后台框架，采用 Monorepo 架构，支持多种 UI 框架（Ant Design Vue、Naive UI、Element Plus、TDesign）。
+## 项目概览
 
-## 技术栈
+- 基于 **vue-vben-admin v5.7.0** 的 pnpm + Turborepo monorepo，后续在此框架基础上开发和扩展业务应用。
+- 技术栈：Vue 3.5（`<script setup>` 组合式 API）+ TypeScript（严格模式）+ Vite + Tailwind CSS 4 + Pinia + Vue Router + vue-i18n。
+- 多 UI 库适配：`web-antd`（ant-design-vue，主开发目标）、`web-ele`（element-plus）、`web-naive`、`web-tdesign`；`playground` 为示例，`backend-mock` 为 Nitro mock 服务。
+- 环境要求：Node ≥ 22.18、pnpm ≥ 10；`preinstall` 有 `only-allow pnpm` 校验，禁止使用 npm/yarn。
 
-### 核心技术
-- **Vue 3.5+**: 渐进式 JavaScript 框架
-- **TypeScript 5.x**: 类型安全的 JavaScript 超集
-- **Vite 6.x**: 新一代前端构建工具
-- **Pinia**: Vue 3 状态管理库
-- **Vue Router**: Vue.js 官方路由
-
-### UI 框架支持
-- **Ant Design Vue**: 企业级 UI 组件库
-- **Naive UI**: Vue 3 组件库
-- **Element Plus**: Vue 3 组件库
-- **TDesign**: 腾讯开源的企业级设计体系
-
-### 构建工具
-- **Turbo**: 高性能构建系统
-- **pnpm**: 快速、节省磁盘空间的包管理器
-- **TypeScript**: 类型检查和编译
-- **Vite**: 开发服务器和打包
-
-### 代码质量
-- **ESLint**: JavaScript 代码检查
-- **Oxlint**: 更快的 Linter（Rust 实现）
-- **Stylelint**: CSS/SCSS 代码检查
-- **Prettier**: 代码格式化
-- **Lefthook**: Git hooks 管理
-
-### 测试
-- **Vitest**: 单元测试框架
-- **Playwright**: E2E 测试框架
-- **Happy DOM**: 测试环境 DOM 模拟
-
-## 项目结构
+## 目录结构
 
 ```
-vue-vben-admin/
-├── apps/                    # 应用目录
-│   ├── web-antd/           # Ant Design Vue 版本
-│   ├── web-naive/          # Naive UI 版本
-│   ├── web-ele/            # Element Plus 版本
-│   ├── web-tdesign/        # TDesign 版本
-│   └── docs/               # 文档站点
-├── packages/               # 共享包
-│   ├── effects/            # 公共效果/插件
-│   ├── icons/              # 图标库
-│   ├── locales/            # 国际化
-│   ├── preferences/        # 偏好设置
-│   ├── stores/             # 状态管理
-│   ├── styles/             # 样式
-│   ├── types/              # 类型定义
-│   └── utils/              # 工具函数
-├── internal/               # 内部工具
-│   ├── lint-configs/       # Lint 配置
-│   ├── vite-config/        # Vite 配置
-│   └── turbo-run/          # Turbo 运行脚本
-└── playground/             # 播放场/示例
-```
-
-## 开发规范
-
-### 命名约定
-
-#### 文件命名
-- **Vue 组件**: PascalCase（如 `UserProfile.vue`）
-- **TypeScript 文件**: camelCase（如 `useUserService.ts`）
-- **常量文件**: UPPER_CASE（如 `API_ROUTES.ts`）
-- **类型定义**: PascalCase + .ts（如 `UserTypes.ts`）
-
-#### 变量命名
-- **组件**: PascalCase
-- **函数/变量**: camelCase
-- **常量**: UPPER_SNAKE_CASE
-- **类型/接口**: PascalCase
-- **枚举**: PascalCase，成员 UPPER_SNAKE_CASE
-
-#### 组件命名
-- **页面组件**: `Page` 后缀（如 `UserListPage.vue`）
-- **布局组件**: `Layout` 后缀（如 `MainLayout.vue`）
-- **业务组件**: 功能名（如 `UserForm.vue`）
-- **基础组件**: `Base` 前缀（如 `BaseButton.vue`）
-
-### 代码风格
-
-#### Vue 组件结构
-```vue
-<template>
-  <!-- 模板内容 -->
-</template>
-
-<script setup lang="ts">
-// 1. 导入
-import { ref } from 'vue';
-
-// 2. 类型定义
-interface Props {
-  title: string;
-}
-
-// 3. Props 定义
-const props = defineProps<Props>();
-
-// 4. 响应式状态
-const loading = ref(false);
-
-// 5. 计算属性
-const computed = computed(() => {});
-
-// 6. 方法
-const handleClick = () => {};
-
-// 7. 生命周期
-onMounted(() => {});
-</script>
-
-<style scoped>
-/* 样式 */
-</style>
-```
-
-#### TypeScript 规范
-- 优先使用 `interface` 定义对象类型
-- 使用 `type` 定义联合类型、交叉类型
-- 明确声明函数返回类型
-- 避免使用 `any`，使用 `unknown` 或具体类型
-- 使用泛型提高代码复用性
-
-#### 样式规范
-- 优先使用 Tailwind CSS 工具类
-- 组件样式使用 `scoped`
-- 使用 CSS 变量管理主题色
-- 响应式设计遵循移动优先原则
-
-### Git 提交规范
-
-使用 Conventional Commits 规范：
-
-```
-<type>(<scope>): <subject>
-
-<body>
-
-<footer>
-```
-
-#### Type 类型
-- `feat`: 新功能
-- `fix`: Bug 修复
-- `docs`: 文档更新
-- `style`: 代码格式调整
-- `refactor`: 重构
-- `perf`: 性能优化
-- `test`: 测试相关
-- `chore`: 构建/工具变动
-- `ci`: CI 配置变动
-
-#### 示例
-```
-feat(user): 添加用户头像上传功能
-
-- 支持拖拽上传
-- 支持裁剪功能
-- 添加文件大小限制
-
-Closes #123
+apps/                  业务应用（业务代码主要写在这里，默认 web-antd）
+  web-antd/            Ant Design Vue 版本，主开发目标
+  backend-mock/        Nitro mock 后端（dev 时按 VITE_NITRO_MOCK 自动拉起）
+packages/              共享库（@vben/*），跨应用复用
+  @core/               框架核心 @vben-core/*（base / ui-kit / composables / preferences），非必要不改动
+  effects/             依赖 UI 的功能包（access、request、layouts、common-ui、hooks、plugins）
+  constants/icons/locales/preferences/stores/styles/types/utils/   独立基础包
+internal/              工程化配置（lint-configs、vite-config、tsconfig、node-utils、tailwind-config）
+scripts/               内部 CLI（vsh：lint / check-circular 等；turbo-run）
+docs/                  VitePress 文档站
+playground/            框架用法示例
 ```
 
 ## 常用命令
 
-### 开发
-```bash
-# 安装依赖
-pnpm install
+| 命令 | 说明 |
+| --- | --- |
+| `pnpm dev:antd` | 启动 web-antd 开发服务器（端口 5666，含 Nitro mock） |
+| `pnpm build:antd` | 生产构建 web-antd |
+| `pnpm lint` | vsh lint：并行执行 oxfmt --check + oxlint + eslint + stylelint |
+| `pnpm format` | 上述四个工具的自动修复模式 |
+| `pnpm check:type` | turbo 驱动全仓库 typecheck（各包 vue-tsc --noEmit） |
+| `pnpm check` | 循环依赖 + 依赖检查 + 类型检查 + cspell 拼写 |
+| `pnpm test:unit` | Vitest 单元测试 |
+| `pnpm commit` | czg 交互式生成符合规范的提交信息 |
 
-# 启动开发服务器（Ant Design 版本）
-pnpm dev:antd
+## 关键约定（速览）
 
-# 启动开发服务器（Naive UI 版本）
-pnpm dev:naive
+- 路径别名：应用内 `#/*` → `src/*`（package.json `imports` + tsconfig paths）；跨包引用一律使用 `@vben/*`、`@vben-core/*` 包名，禁止跨包相对路径。
+- 依赖版本：三方依赖集中在 `pnpm-workspace.yaml` 的 `catalog:`，包内用 `"catalog:"` 引用；workspace 内部依赖用 `"workspace:*"`。
+- 路由：应用路由模块放 `src/router/routes/modules/*.ts`，页面组件懒加载 `() => import('#/views/...')`，菜单/权限/标题等全部通过 `meta` 声明。
+- 国际化：用户可见文案必须 `$t()`，语言包在应用 `src/locales/langs/{zh-CN,en-US}/*.json`（自动 glob 注册）及 `packages/locales`。
+- 请求：统一使用应用 `src/api/request.ts` 导出的 `requestClient`；API 按业务域组织在 `src/api/`。
+- 偏好设置：主题/布局/行为由 preferences 体系（`packages/preferences`）控制，业务代码不要硬编码覆盖。
+- 提交：Conventional Commits（commitlint 强制）；lefthook 在 pre-commit 并行执行 `pnpm lint` + `pnpm check:type`。
 
-# 构建生产版本
-pnpm build
+## AI 协作规范
 
-# 代码格式化
-pnpm format
+- `pnpm lint` / `pnpm check:type` / cspell 等已忽略 `CLAUDE.md`、`.claude/`、`.requirements/`，AI 配置文件不会影响质量门禁。
+- 修改代码后必须自检：`pnpm lint` 与 `pnpm check:type`（提交时 lefthook 会再次强制执行，不要用 `--no-verify` 绕过）。
+- 需求文档在 `.requirements/`：用 `/req` 命令读取执行，处理结果写回 `.requirements/ai/`。
+- 团队共享的 Claude 配置在 `.claude/settings.json`（提交 Git）；个人覆盖写 `.claude/settings.local.json`（已忽略）。
+- Write/Edit 之后有 PostToolUse 钩子自动对被修改文件执行 oxfmt 格式化。
 
-# 代码检查
-pnpm lint
-```
+## 规则导入
 
-### 测试
-```bash
-# 运行单元测试
-pnpm test:unit
-
-# 运行 E2E 测试
-pnpm test:e2e
-
-# 类型检查
-pnpm check:type
-```
-
-### 其他
-```bash
-# 清理项目
-pnpm clean
-
-# 更新依赖
-pnpm update:deps
-
-# 预览构建结果
-pnpm preview
-```
-
-## 开发流程
-
-### 新建页面
-1. 在 `apps/web-*/src/views/` 下创建页面组件
-2. 在 `router/routes/modules/` 下添加路由配置
-3. 在 `locales/` 下添加国际化文案
-4. 如需 API，在 `api/` 下添加接口定义
-
-### 新建组件
-1. 在 `packages/` 或 `apps/web-*/src/components/` 下创建组件
-2. 编写组件文档和示例
-3. 添加单元测试
-4. 导出组件供其他模块使用
-
-### API 集成
-1. 在 `api/` 目录下定义接口类型
-2. 使用 `request` 工具发送请求
-3. 处理响应和错误
-4. 添加缓存策略（如需要）
-
-### 状态管理
-1. 在 `stores/` 下创建 Store
-2. 定义 State、Getters、Actions
-3. 在组件中使用 `useStore` 获取状态
-4. 使用持久化存储（如需要）
-
-## 性能优化
-
-### 首屏优化
-- 路由懒加载
-- 组件异步加载
-- 图片懒加载
-- 代码分割
-
-### 运行时优化
-- 虚拟滚动
-- 防抖节流
-- 计算属性缓存
-- 合理使用 v-show/v-if
-
-### 构建优化
-- Tree Shaking
-- 压缩代码
-- 提取公共代码
-- 使用 CDN 加速
-
-## 安全规范
-
-### XSS 防护
-- 使用 `v-html` 时进行 sanitize
-- 对用户输入进行转义
-- 设置 CSP 策略
-
-### CSRF 防护
-- 使用 CSRF Token
-- 验证 Referer 头
-- SameSite Cookie
-
-### 数据安全
-- 敏感数据加密存储
-- 不在前端存储敏感信息
-- 使用 HTTPS
-- Token 定期刷新
-
-## 最佳实践
-
-### 组件设计
-- 单一职责原则
-- 可配置性
-- 可测试性
-- 文档完善
-
-### 代码质量
-- 保持函数简短
-- 避免深层嵌套
-- 注释复杂逻辑
-- 编写单元测试
-
-### 可维护性
-- 模块化设计
-- 统一的代码风格
-- 完善的文档
-- 版本控制规范
-
-## 常见问题
-
-### 依赖安装失败
-```bash
-# 清理缓存
-pnpm clean
-
-# 删除 node_modules
-rm -rf node_modules
-
-# 重新安装
-pnpm install
-```
-
-### 类型错误
-```bash
-# 检查类型
-pnpm check:type
-
-# 重启 TS 服务（IDE）
-```
-
-### 样式不生效
-- 检查是否使用 scoped
-- 确认样式优先级
-- 清除缓存重新编译
-
-## 相关资源
-
-- [Vue 3 文档](https://vuejs.org/)
-- [Vite 文档](https://vitejs.dev/)
-- [Pinia 文档](https://pinia.vuejs.org/)
-- [Vue Router 文档](https://router.vuejs.org/)
-- [Ant Design Vue](https://antdv.com/)
-- [Naive UI](https://www.naiveui.com/)
-- [Tailwind CSS](https://tailwindcss.com/)
-- [TypeScript](https://www.typescriptlang.org/)
+@.claude/rules/code-style.md
+@.claude/rules/directory-structure.md
+@.claude/rules/dependency-management.md
+@.claude/rules/git-workflow.md
